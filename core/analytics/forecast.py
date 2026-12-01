@@ -164,7 +164,7 @@ def run_forecast(data, rules, recon, kpis, automation_rows=None):
     out = {"months": [str(m.date()) for m in months], "ytd_actual_paise": ytd, "target_paise": target,
            "stage_model": [{"opp_type": k[0], "stage": k[1], **v} for k, v in stage_p.items()],
            "attainment": att, "scenarios": {}}
-    booked_ids = frozenset(recon["finance_linked_opp_ids"])
+    booked_ids = booked_opp_ids(data, recon, cut)
     for name, sc in rules["forecast"]["scenarios"].items():
         rows, meta = project(data, rules, cut, months, sc, stage_p, exclude_ids=booked_ids)
         if sc.get("include_automation") and automation_rows:
@@ -219,6 +219,15 @@ def run_forecast(data, rules, recon, kpis, automation_rows=None):
     return out
 
 
+def booked_opp_ids(data, recon, as_of):
+    """CRM deals referenced by a finance booking dated on/before as_of (respects each historical cutoff)."""
+    fin = data["finance_bookings"]
+    fin = fin[fin["booking_date"] <= as_of]
+    link = recon.get("finance_match_map", {})
+    ids = set(fin["crm_opp_id"].dropna()) | {link[b] for b in fin["booking_id"] if b in link}
+    return frozenset(ids)
+
+
 def backtest_forecast(data, rules, as_of="2026-05-31"):
     """Leakage-free check: forecast as of an earlier date, compare with actual CRM won afterwards."""
     as_of = pd.Timestamp(as_of)
@@ -227,7 +236,10 @@ def backtest_forecast(data, rules, as_of="2026-05-31"):
         return {"available": False, "reason": "no stage history to reconstruct past pipeline"}
     months = months_between(as_of, cut)
     trunc = dict(data)
-    rows, meta = project(trunc, rules, as_of, months, rules["forecast"]["scenarios"]["base"])
+    from .reconcile import reconcile
+
+    excl = booked_opp_ids(data, reconcile(data, rules), as_of)  # only bookings known at as_of
+    rows, meta = project(trunc, rules, as_of, months, rules["forecast"]["scenarios"]["base"], exclude_ids=excl)
     pred = pd.DataFrame(rows, columns=["month", "pod", "opp_type", "component", "paise"]).groupby("month")["paise"].sum()
     kinds = stage_kinds(rules)
     opp, _ = add_norm(data, rules)

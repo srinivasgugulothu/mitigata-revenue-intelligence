@@ -48,7 +48,26 @@ No `migrate` step is needed because the app has no Django models. Analytics tabl
 | `assets\top20_expansion_assets.md/.csv` | Personalised call scripts + 3-touch LinkedIn sequences (top 20) |
 | `results.json`, `charts\` | All computed metrics (dashboard source) |
 
-## Real data (run locally; never commit)
+## Real data in a folder OUTSIDE the repository (recommended)
+Copy your exports yourself into a new working folder outside the repo (example: `D:\REVINTEL_REAL\input`). Then run:
+```powershell
+cd D:\MITIGATA_DEV
+conda activate mitigata
+$R = "D:\REVINTEL_REAL"
+New-Item -ItemType Directory -Force "$R\input","$R\out" | Out-Null
+Copy-Item config\business_rules.yaml "$R\business_rules.local.yaml"      # local business-rule overrides: edit this copy
+python tools\inspect_schema.py inspect "$R\input" --out "$R\mapping.local.yaml"   # structure only, no values
+# edit $R\mapping.local.yaml (map required fields; value_maps for stage names) and $R\business_rules.local.yaml
+python tools\inspect_schema.py validate "$R\mapping.local.yaml" --data "$R\input"  # exit 1 = unmapped required fields
+$env:REVINTEL_DB = "$R\revintel.sqlite3"
+$env:REVINTEL_OUTPUT_DIR = "$R\out"
+python manage.py run_pipeline --data "$R\input" --mapping "$R\mapping.local.yaml" --rules "$R\business_rules.local.yaml" --mode real
+python manage.py build_outputs --rules "$R\business_rules.local.yaml"
+python manage.py runserver
+```
+Nothing under `$R` is inside the Git working tree. Clear the env vars (`Remove-Item Env:REVINTEL_DB, Env:REVINTEL_OUTPUT_DIR`) to return to the synthetic demo. The booking basis, GST flags, pods, stages, SKUs, quotas, hires and automation rates in the rules copy must be set from real business decisions; they are not inferred.
+
+## Real data inside the repo's gitignored folder (alternative)
 1. Copy your exports (CSV or multi-sheet XLSX) into `D:\MITIGATA_DEV\data\real\`, which is gitignored. Do this yourself. The tool never reads other folders unless you pass them.
 2. Profile the structure and write a mapping template:
    ```powershell

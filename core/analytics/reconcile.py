@@ -167,5 +167,7 @@ def reconcile(data, rules, start=None, end=None):
         "finance_norm_excl_dups": fin[~fin["_dup_copy"]],  # used downstream (dropped before JSON)
         "finance_pod_map": dict(zip(m["booking_id"], m["pod"])),
         # any CRM deal referenced by a finance row (any date) - used to stop pipeline double counting
+        "finance_match_map": dict(zip(base.loc[base["match_opp"].notna(), "booking_id"],
+                                      base.loc[base["match_opp"].notna(), "match_opp"])),
         "finance_linked_opp_ids": sorted(set(base["match_opp"].dropna()) | set(base["crm_opp_id"].dropna())),
     }
