@@ -1,0 +1,18 @@
+{% extends "core/base.html" %}{% load fmt %}{% block title %}Reconciliation{% endblock %}{% block body %}
+{% with rc=R.reconciliation %}
+<h1>CRM closed-won vs finance bookings · {{ rc.period.0 }} to {{ rc.period.1 }}</h1>
+<div class="two">
+<div class="card"><h2>Bridge (balances exactly: residual {{ rc.residual_paise }} paise)</h2><div class="tbl"><table>
+<tr><th>Step</th><th class="n">₹</th><th class="n">Records</th></tr>
+{% for l in rc.bridge %}<tr><td>{% if l.kind != 'adj' %}<b>{{ l.label }}</b>{% else %}{{ l.label }}{% endif %}</td><td class="n {% if l.paise < 0 %}neg{% endif %}">{{ l.paise|crore }}</td><td class="n">{{ l.count }}</td></tr>{% endfor %}
+</table></div>
+<p class="muted">Exact keys only (CRM opportunity ID, then exact account + amount + month). 1:n, n:1 and n:m groups are isolated as ambiguous and never auto-resolved.
+Match: {{ rc.match_stats.matched_in_period }}/{{ rc.match_stats.crm_won_in_period }} ({{ rc.match_stats.match_rate_count|pct }}), methods {{ rc.match_stats.by_method }}.</p></div>
+<div class="card"><h2>Waterfall</h2>{{ chart }}</div></div>
+<div class="card"><h2>Exceptions by bucket</h2><div class="tbl"><table><tr><th>Bucket</th><th class="n">Records</th><th class="n">₹ (normalised)</th></tr>
+{% for s in summary %}<tr><td>{{ s.bucket }}</td><td class="n">{{ s.count }}</td><td class="n">{{ s.sum|crore }}</td></tr>{% endfor %}</table></div></div>
+<div class="card"><h2>Exception records (first 200; IDs only)</h2><div class="tbl"><table><tr><th>Bucket</th><th>Opp ID</th><th>Booking ID</th><th>Account</th><th class="n">₹</th></tr>
+{% for e in exceptions %}<tr><td>{{ e.bucket }}</td><td>{{ e.opp_id|default:e.match_opp|default:"" }}</td><td>{{ e.booking_id|default:"" }}</td><td>{{ e.account_id }}</td><td class="n">{{ e.value_paise|crore }}</td></tr>{% endfor %}</table></div></div>
+<div class="card"><h2>Manual review candidates (same account; NOT auto-matched)</h2><p class="muted">{{ rc.manual_review_candidates|length }} pairs</p><div class="tbl"><table><tr><th>Booking</th><th>Opp</th><th>Account</th><th class="n">Finance ₹</th><th class="n">CRM ₹</th></tr>
+{% for c in rc.manual_review_candidates|slice:":50" %}<tr><td>{{ c.booking_id }}</td><td>{{ c.opp_id }}</td><td>{{ c.account_id }}</td><td class="n">{{ c.norm_paise_fin|crore }}</td><td class="n">{{ c.norm_paise_crm|crore }}</td></tr>{% endfor %}</table></div></div>
+{% endwith %}{% endblock %}

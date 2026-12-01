@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}{% load fmt %}{% block title %}Accounts{% endblock %}{% block body %}
+<h1>Ranked target accounts</h1>
+<div class="tabs">{% for k, v in motions.items %}<a href="?motion={{ k }}" class="{% if k == motion %}on{% endif %}">{{ v }} ({{ R.ranked_counts|get:k }})</a>{% endfor %}</div>
+<p class="muted">{{ R.ranked_notes|get:motion }}. Never contact accounts automatically; assets are drafts for review.
+{% if motion == 'expansion' %}CRQ evidence verdict: <b>{{ R.crq.verdict }}</b> (win rate {{ R.crq.win_rate|pct }}, n={{ R.crq.n }}).{% endif %}</p>
+{% with b=R.backtests|get:motion %}<div class="two"><div class="card"><h2>Historical validation (T0 {{ b.t0 }}, no leakage)</h2>
+<table><tr><th>k</th><th class="n">Precision</th><th class="n">Lift vs random</th><th class="n">Naive ({{ b.naive_baseline }})</th></tr>
+{% for x in b.at_k %}<tr><td>top {{ x.k }}</td><td class="n">{{ x.precision|pct }}</td><td class="n">{{ x.lift_vs_random }}×</td><td class="n">{{ x.naive_precision|pct }}</td></tr>{% endfor %}</table>
+<p class="muted">Eligible {{ b.eligible_n }}, positives {{ b.positives_n }}, base rate {{ b.base_rate|pct }}. Outcome: {{ b.outcome }}.</p></div>
+<div class="card"><h2>Precision@k by motion</h2>{{ chart }}</div></div>{% endwith %}
+<div class="card"><div class="tbl"><table><tr>{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr>
+{% for r in rows %}<tr>{% for v in r %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</table></div></div>
+{% if motion == 'expansion' %}{% with a=R.automation %}<div class="card"><h2>Automation pilot economics</h2>
+<p>{{ a.funnel_per_week.accounts }} accounts/week → {{ a.funnel_per_week.meetings }} meetings → {{ a.funnel_per_week.opps }} opps/week; {{ a.expected_opps_in_fy }} opps in FY; contribution {{ a.contribution_paise|crore }} (High scenario only). Cost ₹{{ a.cost.deterministic_inr }} (₹{{ a.cost.cost_per_opp_inr }}/opp).
+Stop if meeting rate &lt; {{ a.stop_scale.stop_if_meeting_rate_below|pct }}; scale if &gt; {{ a.stop_scale.scale_if_meeting_rate_above|pct }} after {{ a.stop_scale.min_weeks_before_decision }} weeks.</p></div>{% endwith %}{% endif %}
+{% endblock %}

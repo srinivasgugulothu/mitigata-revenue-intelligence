@@ -1,0 +1,20 @@
+{% extends "core/base.html" %}{% load fmt %}{% block title %}Overview{% endblock %}{% block body %}
+{% with fc=R.forecast k=R.kpis.company %}
+<h1>FY27 outlook vs ₹{{ R.rules.target.amount_cr }} Cr target</h1>
+<div class="grid">
+ <div class="card kpi"><div class="l">YTD bookings (Apr–Oct)</div><div class="v">{{ fc.ytd_actual_paise|crore }}</div><div class="s">{{ k.bookings_n }} bookings</div></div>
+ <div class="card kpi"><div class="l">Base FY27</div><div class="v">{{ fc.scenarios.base.fy_total_paise|crore }}</div><div class="s">{{ fc.scenarios.base.attainment_of_target|pct }} of target</div></div>
+ <div class="card kpi"><div class="l">Gap to target (base)</div><div class="v {% if fc.scenarios.base.gap_to_target_paise > 0 %}neg{% else %}pos{% endif %}">{{ fc.scenarios.base.gap_to_target_paise|crore }}</div><div class="s">Low {{ fc.scenarios.low.fy_total_paise|crore }} · High {{ fc.scenarios.high.fy_total_paise|crore }}</div></div>
+ <div class="card kpi"><div class="l">Open pipeline (weighted)</div><div class="v">{{ k.pipeline_weighted_paise|crore }}</div><div class="s">raw {{ k.pipeline_open_paise|crore }} · {{ k.pipeline_open_n }} deals</div></div>
+ <div class="card kpi"><div class="l">Win rate (count)</div><div class="v">{{ k.win_rate_count.value|pct }}</div><div class="s">{{ k.win_rate_count.num }}/{{ k.win_rate_count.den }} <span class="flag {% if k.win_rate_count.flag == 'ok' %}ok{% endif %}">{{ k.win_rate_count.flag }}</span></div></div>
+ <div class="card kpi"><div class="l">Collections</div><div class="v">{{ k.collection_rate.value|pct }}</div><div class="s">DSO {{ k.dso_days }} days</div></div>
+</div>
+<div class="two">
+ <div class="card"><h2>Scenarios</h2>{{ chart }}</div>
+ <div class="card"><h2>Board asks</h2><ul>{% for a in R.asks %}<li><b>{{ a.ask }}</b> — {{ a.detail }} <span class="muted">({{ a.owner }})</span></li>{% endfor %}</ul></div>
+</div>
+<div class="card"><h2>Key findings (computed; n and denominators shown)</h2><ul>
+{% for f in R.findings %}<li><b>{{ f.title }}</b> — impact {{ f.impact_paise|crore }}. {{ f.detail }} <span class="muted">[n={{ f.n }}; {{ f.denominator }}; owner {{ f.owner }}]</span></li>{% endfor %}</ul></div>
+<div class="card"><h2>Risks</h2><div class="tbl"><table><tr><th>Risk</th><th>Exposure</th><th>Mitigation</th></tr>
+{% for r in R.risks %}<tr><td>{{ r.risk }}</td><td>{{ r.metric }}</td><td>{{ r.mitigation }}</td></tr>{% endfor %}</table></div></div>
+{% endwith %}{% endblock %}

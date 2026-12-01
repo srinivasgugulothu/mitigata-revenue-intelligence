@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}{% load fmt %}{% block title %}Capacity{% endblock %}{% block body %}
+{% with fc=R.forecast %}
+<h1>Capacity constraints</h1>
+<div class="two"><div class="card"><h2>Commit capacity vs uncapped demand (base, Nov–Mar)</h2>{{ chart }}</div>
+<div class="card"><h2>Historical attainment (FY27 YTD)</h2><div class="tbl"><table><tr><th>Pod</th><th class="n">CRM won</th><th class="n">Ramped quota</th><th class="n">Attainment</th><th>Source</th></tr>
+{% for p, a in fc.attainment.items %}<tr><td>{{ p }}</td><td class="n">{{ a.won_paise|crore }}</td><td class="n">{{ a.ramped_quota_paise|crore }}</td><td class="n">{{ a.attainment|pct }}</td><td>{{ a.source }}</td></tr>{% endfor %}</table></div>
+<p class="muted">Capacity = Σ reps × annual quota/12 × ramp × attainment (commit); stretch = commit × (1 + {{ R.rules.capacity.stretch_uplift }}). Edit in the Excel model.</p></div></div>
+<div class="card"><h2>Capacity by scenario</h2><div class="tbl"><table><tr><th>Scenario</th><th>Pod</th><th class="n">Capacity Nov–Mar</th><th class="n">Demand removed by cap</th></tr>
+{% for n, s in fc.scenarios.items %}{% for p, v in s.capacity_by_pod.items %}<tr><td>{{ n }}</td><td>{{ p }}</td><td class="n">{{ v|crore }}</td><td class="n">{{ s.capacity_reduction_by_pod|get:p|crore }}</td></tr>{% endfor %}{% endfor %}</table></div></div>
+<div class="card"><h2>Planned hires (config)</h2><table><tr><th>Pod</th><th>Role</th><th>Start</th><th class="n">Count</th><th class="n">Quota ₹Cr</th></tr>
+{% for h in R.rules.capacity.planned_hires %}<tr><td>{{ h.pod }}</td><td>{{ h.role }}</td><td>{{ h.start }}</td><td class="n">{{ h.count }}</td><td class="n">{{ h.annual_quota_cr }}</td></tr>{% endfor %}</table></div>
+{% endwith %}{% endblock %}

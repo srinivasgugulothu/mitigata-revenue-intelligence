@@ -1,0 +1,33 @@
+{% load fmt %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Revenue Intelligence – {% block title %}{% endblock %}</title>
+<style>
+:root{--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--bg:#f8fafc;--card:#fff;--acc:#2563eb;--bad:#dc2626;--ok:#0d9488;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:#111827;color:#fff;padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+header b{font-size:15px}nav{display:flex;flex-wrap:wrap;gap:4px}
+nav a{color:#cbd5e1;text-decoration:none;padding:4px 10px;border-radius:6px}nav a.on,nav a:hover{background:#374151;color:#fff}
+.banner{padding:8px 16px;font-weight:600;font-size:13px}.banner.syn{background:#fef2f2;color:var(--bad);border-bottom:1px solid #fecaca}
+.banner.real{background:#ecfdf5;color:#065f46}
+main{max-width:1280px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 12px}h2{font-size:15px;margin:0 0 8px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.kpi .v{font-size:22px;font-weight:700}.kpi .l{color:var(--muted);font-size:12px}.kpi .s{color:var(--muted);font-size:12px}
+.two{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+.tbl{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{background:#f3f4f6;font-weight:600;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.flag{font-size:11px;padding:1px 6px;border-radius:10px;background:#fef3c7;color:#92400e}.flag.ok{background:#d1fae5;color:#065f46}
+.neg{color:var(--bad)}.pos{color:var(--ok)}.muted{color:var(--muted)}
+svg{max-width:100%;height:auto}ul{margin:4px 0;padding-left:20px}li{margin:3px 0}
+.tabs a{display:inline-block;padding:4px 10px;border:1px solid var(--line);border-radius:6px;margin:0 4px 8px 0;text-decoration:none;color:var(--ink)}
+.tabs a.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+@media(max-width:480px){.two{grid-template-columns:1fr}.kpi .v{font-size:18px}}
+</style></head><body>
+<header><b>Founder's Office · Revenue Intelligence</b>
+<nav>{% for slug,label in pages %}<a href="{% if slug == 'overview' %}/{% else %}/{{ slug }}/{% endif %}" class="{% if slug == page %}on{% endif %}">{{ label }}</a>{% endfor %}</nav></header>
+{% if R %}<div class="banner {% if synthetic %}syn{% else %}real{% endif %}">
+{% if synthetic %}DATA MODE: SYNTHETIC — illustrative demo data; numbers are not real results.{% else %}DATA MODE: REAL — confidential; local only.{% endif %}
+Cutoff {{ R.rules.cutoff }} · pipeline run {{ R.manifest.run_at }}</div>{% endif %}
+<main>{% block body %}{% endblock %}</main></body></html>

@@ -1,0 +1,20 @@
+{% extends "core/base.html" %}{% load fmt %}{% block title %}Forecast{% endblock %}{% block body %}
+{% with fc=R.forecast %}
+<h1>FY27 forecast · cutoff {{ R.rules.cutoff }} · projection Nov 2026 – Mar 2027</h1>
+<div class="card"><div class="tbl"><table>
+<tr><th>Scenario</th><th class="n">FY27 total</th><th class="n">% target</th><th class="n">Gap</th><th class="n">Open pipeline (a)</th><th class="n">New pipeline (b)</th><th class="n">Pending (c)</th><th class="n">Automation (d)</th><th class="n">Capped out</th><th>Assumptions</th></tr>
+{% for n, s in fc.scenarios.items %}<tr><td><b>{{ n|title }}</b></td><td class="n">{{ s.fy_total_paise|crore }}</td><td class="n">{{ s.attainment_of_target|pct }}</td><td class="n {% if s.gap_to_target_paise > 0 %}neg{% else %}pos{% endif %}">{{ s.gap_to_target_paise|crore }}</td>
+<td class="n">{{ s.by_component|get:"a_open_pipeline"|crore }}</td><td class="n">{{ s.by_component|get:"b_new_pipeline"|crore }}</td><td class="n">{{ s.by_component|get:"c_pending_booking"|crore }}</td><td class="n">{{ s.by_component|get:"d_automation"|crore }}</td>
+<td class="n">{{ s.capacity_reduction_by_pod.values|length }} pod(s)</td><td class="muted">conv ×{{ s.assumptions.conversion_mult }}, new-pipe ×{{ s.assumptions.new_pipe_mult }}, slip +{{ s.assumptions.slip_days }}d, hiring delay {{ s.assumptions.hiring_delay_months }}m, cap {{ s.assumptions.capacity }}</td></tr>{% endfor %}
+</table></div><p class="muted">Scenarios are explicit assumption sets, not statistical percentiles. (a) only deals open at cutoff and not already booked in finance ({{ fc.scenarios.base.excluded_open_already_booked_n }} excluded); (b) only deals created after cutoff; (d) High only. Stale open deals excluded: {{ fc.scenarios.base.stale_paise|crore }}.</p></div>
+<div class="two"><div class="card"><h2>Scenarios</h2>{{ chart }}</div><div class="card"><h2>Base by month and pod</h2>{{ monthly }}</div></div>
+<div class="card"><h2>Base projection by month × pod</h2><div class="tbl"><table><tr><th>Pod</th>{% for m in fc.months %}<th class="n">{{ m|slice:":7" }}</th>{% endfor %}<th class="n">Total</th></tr>
+{% for r in table %}<tr><td>{% if r.pod == 'Total' %}<b>Total</b>{% else %}{{ r.pod }}{% endif %}</td>{% for v in r.vals %}<td class="n">{{ v|crore }}</td>{% endfor %}<td class="n"><b>{{ r.total|crore }}</b></td></tr>{% endfor %}</table></div></div>
+<div class="two">
+<div class="card"><h2>Motion contribution (base, by deal type)</h2><table>{% for t, v in fc.scenarios.base.by_type.items %}<tr><td>{{ t }}</td><td class="n">{{ v|crore }}</td></tr>{% endfor %}</table>
+<h2 style="margin-top:12px">Confidence &amp; owners</h2><table>{% for c, v in fc.confidence.items %}<tr><td>{{ c }}</td><td>{{ v }}</td><td>{{ fc.owners|get:c }}</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>Forecast backtest (as of {{ fc.backtest.as_of }})</h2>{% if fc.backtest.available %}
+<table><tr><th>Month</th><th class="n">Predicted</th><th class="n">Actual</th></tr>{% for m in fc.backtest.months %}<tr><td>{{ m.month|slice:":7" }}</td><td class="n">{{ m.pred_paise|crore }}</td><td class="n">{{ m.actual_paise|crore }}</td></tr>{% endfor %}</table>
+<p>Total error {{ fc.backtest.error_pct }}% · monthly MAPE {{ fc.backtest.mape_monthly_pct }}% <span class="muted">({{ fc.backtest.basis }})</span></p>{% else %}<p>{{ fc.backtest.reason }}</p>{% endif %}
+<h2>Coverage</h2><p>Remaining target {{ fc.coverage.remaining_target_paise|crore }}; open pipeline {{ fc.coverage.coverage_ratio }}×; need {{ fc.coverage.required_pipeline_at_hist_win_rate_paise|crore }} at {{ fc.coverage.historical_value_win_rate|pct }} value win rate.</p></div></div>
+{% endwith %}{% endblock %}

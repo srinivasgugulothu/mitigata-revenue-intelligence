@@ -1,0 +1,6 @@
+{% extends "core/base.html" %}{% block title %}Downloads{% endblock %}{% block body %}
+<h1>Deliverables</h1>
+<div class="card"><div class="tbl"><table><tr><th>File</th><th class="n">Size</th></tr>
+{% for f in files %}<tr><td>{% if f.exists %}<a href="/download/{{ f.name }}">{{ f.name }}</a>{% else %}<span class="muted">{{ f.name }} (not built)</span>{% endif %}</td><td class="n">{{ f.kb }} KB</td></tr>{% endfor %}</table></div>
+<p class="muted">Rebuild with <code>python manage.py build_outputs</code>. Files are served from the local outputs folder only.</p></div>
+{% endblock %}

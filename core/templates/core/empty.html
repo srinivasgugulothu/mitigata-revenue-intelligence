@@ -1,0 +1,6 @@
+{% extends "core/base.html" %}{% block title %}Setup{% endblock %}{% block body %}
+<div class="card"><h1>No results yet</h1>
+<p>Run these commands from <code>D:\MITIGATA_DEV</code>, then reload:</p>
+<pre>python manage.py generate_synthetic
+python manage.py run_pipeline --data data\synthetic --mode synthetic
+python manage.py build_outputs</pre></div>{% endblock %}

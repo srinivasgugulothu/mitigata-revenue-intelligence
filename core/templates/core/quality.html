@@ -1,0 +1,10 @@
+{% extends "core/base.html" %}{% block title %}Data Quality{% endblock %}{% block body %}
+<h1>Data quality &amp; run manifest</h1>
+<div class="two"><div class="card"><h2>Rows by entity</h2><table><tr><th>Entity</th><th class="n">Raw</th><th class="n">Clean</th></tr>
+{% for e, n in R.manifest.clean_rows.items %}<tr><td>{{ e }}</td><td class="n">{% for k, v in R.manifest.raw_rows.items %}{% if k == e %}{{ v }}{% endif %}{% endfor %}</td><td class="n">{{ n }}</td></tr>{% endfor %}</table>
+{% if R.manifest.missing_optional %}<p class="neg">Optional entities not provided: {{ R.manifest.missing_optional|join:", " }}</p>{% endif %}</div>
+<div class="card"><h2>Validation issues (row numbers only; values never shown)</h2><table><tr><th>Entity</th><th>Rule</th><th>Action</th><th class="n">Rows</th></tr>
+{% for i in R.issues %}<tr><td>{{ i.entity }}</td><td>{{ i.rule }}</td><td>{{ i.action }}</td><td class="n">{{ i.n }}</td></tr>{% empty %}<tr><td colspan="4">No issues</td></tr>{% endfor %}</table></div></div>
+<div class="card"><h2>Manifest</h2><p>Mode <b>{{ R.manifest.mode }}</b> · run {{ R.manifest.run_at }} · rules hash {{ R.manifest.rules_hash }} · mapping hash {{ R.manifest.mapping_hash }}</p>
+<table><tr><th>Input file</th><th>SHA-256 (16)</th></tr>{% for f, h in R.manifest.inputs.items %}<tr><td>{{ f }}</td><td>{{ h }}</td></tr>{% endfor %}</table></div>
+{% endblock %}

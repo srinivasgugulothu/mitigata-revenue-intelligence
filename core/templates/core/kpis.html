@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}{% load fmt %}{% block title %}KPIs{% endblock %}{% block body %}
+<h1>Company and pod KPIs (FY27 YTD)</h1>
+<div class="card"><div class="tbl"><table>
+<tr><th>Scope</th><th class="n">Bookings</th><th class="n">CRM won</th><th class="n">Open pipe</th><th class="n">Weighted</th><th class="n">Win rate (n)</th><th class="n">Win rate value</th><th class="n">Cycle med / P75</th><th class="n">Collection</th><th class="n">DSO</th></tr>
+{% with c=R.kpis.company %}<tr><td><b>Company</b></td><td class="n">{{ c.bookings_paise|crore }}</td><td class="n">{{ c.crm_won_paise|crore }}</td><td class="n">{{ c.pipeline_open_paise|crore }}</td><td class="n">{{ c.pipeline_weighted_paise|crore }}</td><td class="n">{{ c.win_rate_count.value|pct }} ({{ c.win_rate_count.n }})</td><td class="n">{{ c.win_rate_value.value|pct }}</td><td class="n">{{ c.cycle_median_days }} / {{ c.cycle_p75_days }}</td><td class="n">{{ c.collection_rate.value|pct }}</td><td class="n">{{ c.dso_days }}</td></tr>{% endwith %}
+{% for p, c in R.kpis.pods.items %}<tr><td>{{ p }}</td><td class="n">{{ c.bookings_paise|crore }}</td><td class="n">{{ c.crm_won_paise|crore }}</td><td class="n">{{ c.pipeline_open_paise|crore }}</td><td class="n">{{ c.pipeline_weighted_paise|crore }}</td><td class="n">{{ c.win_rate_count.value|pct }} ({{ c.win_rate_count.n }}){% if c.win_rate_count.flag != 'ok' %} <span class="flag">{{ c.win_rate_count.flag }}</span>{% endif %}</td><td class="n">{{ c.win_rate_value.value|pct }}</td><td class="n">{{ c.cycle_median_days }} / {{ c.cycle_p75_days }}</td><td class="n">{{ c.collection_rate.value|pct }}</td><td class="n">{{ c.dso_days }}</td></tr>{% endfor %}
+</table></div></div>
+<div class="two"><div class="card"><h2>Bookings vs weighted pipeline by pod</h2>{{ chart }}</div>
+<div class="card"><h2>New-logo win rate by source</h2><div class="tbl"><table><tr><th>Source</th><th class="n">Win rate</th><th class="n">Won / closed</th><th>Flag</th></tr>
+{% for s, v in R.kpis.win_rate_by_source.items %}<tr><td>{{ s }}</td><td class="n">{{ v.value|pct }}</td><td class="n">{{ v.num }}/{{ v.den }}</td><td><span class="flag {% if v.flag == 'ok' %}ok{% endif %}">{{ v.flag }}</span></td></tr>{% endfor %}</table></div>
+<h2 style="margin-top:12px">Receivables ageing (company)</h2><div class="tbl"><table>{% for b, v in R.kpis.company.ageing_paise.items %}<tr><td>{{ b }}</td><td class="n">{{ v|crore }}</td></tr>{% endfor %}</table></div></div></div>
+<div class="card"><h2>Definitions</h2><ul>{% for k, v in R.kpis.definitions.items %}<li><b>{{ k }}</b>: {{ v }}</li>{% endfor %}</ul></div>
+{% endblock %}
