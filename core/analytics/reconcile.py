@@ -42,6 +42,8 @@ def reconcile_aggregate(data, rules, start=None, end=None):
     key = ["month", "pod", "motion"]
     crm_p["month"] = crm_p["close_date"].dt.to_period("M").dt.to_timestamp()
     crm_p["motion"] = crm_p["opp_type"]
+    if "renewal" not in set(fin["motion"]) and "expansion" in set(fin["motion"]):
+        crm_p["motion"] = crm_p["motion"].replace({"renewal": "expansion"})
     cc = crm_p.groupby(key)["norm_paise"].agg(["sum", "count"]).rename(columns={"sum": "crm", "count": "crm_n"})
     fc = fin_p.groupby(key)["norm_paise"].sum().rename("fin")
     cells = cc.join(fc, how="outer")

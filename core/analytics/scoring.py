@@ -223,6 +223,16 @@ def rank_all(data, rules):
     # each prospect assigned to ONE primary new-logo motion (higher score; ties -> calling)
     both = call[["account_id", "score"]].merge(li[["account_id", "score"]], on="account_id", suffixes=("_c", "_l"))
     primary_li = set(both.loc[both["score_l"] > both["score_c"], "account_id"])
+    # Controlled LinkedIn pilot when score-only allocation is insufficient.
+    if len(primary_li) < 50:
+        pilot = both.assign(
+            advantage=both["score_l"] - both["score_c"]
+        ).sort_values(
+            ["advantage", "score_l", "account_id"],
+            ascending=[False, False, True]
+        )
+        primary_li.update(pilot.head(min(50, len(pilot)))["account_id"])
+    primary_li.update(set(li["account_id"]) - set(call["account_id"]))
     call = call[~call["account_id"].isin(primary_li)].reset_index(drop=True)
     li = li[li["account_id"].isin(primary_li)].reset_index(drop=True)
     out = {}
