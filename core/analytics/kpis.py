@@ -76,7 +76,8 @@ def compute_kpis(data, rules, recon, stage_p):
     by_month = bk.assign(month=bk["date"].dt.to_period("M").astype(str)).groupby(["month", "pod"])["norm_paise"].sum()
     by_type = won.groupby("opp_type")["v"].agg(["sum", "count"]).reset_index().to_dict("records")
     wr_type = {t: rate(int((g["kind"] == "won").sum()), len(g), len(g), min_n) for t, g in closed.groupby("opp_type")}
-    by_source = closed.groupby("source").apply(
+    nl = closed[closed["opp_type"] == "new_logo"]  # sources compared within new logo only (like for like)
+    by_source = nl.groupby("source").apply(
         lambda g: rate(int((g["kind"] == "won").sum()), len(g), len(g), min_n), include_groups=False).to_dict()
     return {
         "company": block(), "pods": {p: block(p) for p in pods},
