@@ -1,0 +1,74 @@
+# TEMPLATE for alternative input schemas. Copy OUTSIDE the repo (e.g. D:\REVINTEL_REAL\mapping.local.yaml)
+# and replace every "<...>" with the exact column header in your export. Never commit a filled-in copy.
+#
+#   columns: {field: "Header"}            exact header
+#   columns: {field: ["Header A", "B"]}   aliases - first header present in the file wins
+#   unavailable: [field, ...]             optional field you do not have -> left empty (never fabricated)
+#   derived: [field, ...]                 required field computed from another entity (see below)
+#   constants: {field: value}             fixed value for every row (e.g. currency: INR)
+#   value_maps: {field: {source: canonical}}  e.g. stage names, motion names, payment status
+derive:
+  accounts_from_deals: true        # no accounts file: account_id/pod from deals (pod = latest deal), name = account_id
+  reps_from_targets: true          # no reps file: rep_id/pod/role from monthly targets; annual_quota = FY sum
+  installed_base_from_won: true    # installed base = won deals (line items if mapped), start_date = close date
+
+entities:
+  opportunities:                   # REQUIRED
+    file: <deals file>.csv         # .xlsx needs  sheet: <sheet name>
+    columns:
+      opp_id: ["<Deal ID>", "<Opportunity ID>"]
+      account_id: "<Account / Customer ID>"
+      pod: "<Pod / Team>"
+      owner_rep_id: "<Owner ID>"
+      opp_type: "<Motion / Deal type>"           # values must map to new_logo | expansion | renewal
+      sku: "<Product>"
+      stage: "<Stage>"
+      amount: "<Amount>"
+      currency: "<Currency>"                     # or constants: {currency: INR}
+      created_date: "<Created date>"
+      close_date: "<Close date>"
+      source: "<Lead source>"
+    value_maps:
+      opp_type: {"<New Business>": new_logo, "<Upsell>": expansion, "<Renewal>": renewal}
+      stage: {"<Won>": Closed Won, "<Lost>": Closed Lost}
+
+  deal_line_items:                 # optional: improves installed base (one row per won line item)
+    file: <line items file>.csv
+    columns: {opp_id: "<Deal ID>", sku: "<Product>", amount: "<Line amount>", currency: "<Currency>"}
+
+  finance_aggregate:               # use INSTEAD of finance_bookings when finance has no deal IDs
+    file: <finance summary>.csv
+    columns: {month: "<Month>", pod: "<Pod>", motion: "<Motion>", amount: "<Booked amount>", currency: "<Currency>"}
+    value_maps:
+      motion: {"<New Business>": new_logo, "<Upsell>": expansion, "<Renewal>": renewal}
+
+  invoices:                        # REQUIRED
+    file: <invoices>.csv
+    columns: {invoice_id: "<Invoice No>", account_id: "<Customer ID>", invoice_date: "<Invoice date>",
+              due_date: "<Due date>", amount: "<Invoice amount>", currency: "<Currency>",
+              payment_status: "<Status>"}
+    unavailable: [paid_amount, paid_date]       # remove if you have them; they take precedence over status
+    value_maps:
+      payment_status: {"<Paid>": paid, "<Open>": unpaid, "<Part paid>": partial}
+
+  rep_targets:                     # monthly targets (already ramped by the business)
+    file: <targets>.csv
+    columns: {rep_id: "<Rep ID>", pod: "<Pod>", role: "<Role>", month: "<Month>", target: "<Target>",
+              currency: "<Currency>"}
+
+  hiring_plan:                     # optional: replaces capacity.planned_hires in the rules file
+    file: <hiring plan>.csv
+    columns: {pod: "<Pod>", role: "<Role>", start_date: "<Start>", count: "<Heads>", annual_quota: "<Annual quota>"}
+
+  ramp:                            # optional: replaces capacity.ramp_curve in the rules file
+    file: <ramp>.csv
+    columns: {month_index: "<Month #>", productivity: "<Productivity 0-1>"}
+
+  activities:                      # optional
+    file: <activities>.csv
+    columns: {opp_id: "<Deal ID>", activity_date: "<Date>", channel: "<Channel>", outcome: "<Outcome>"}
+    derived: [account_id]          # joined from opportunities via opp_id
+
+  stage_history:                   # optional (enables learned stage probabilities + forecast backtest)
+    file: <stage history>.csv
+    columns: {opp_id: "<Deal ID>", stage: "<Stage>", entered_date: "<Entered on>"}

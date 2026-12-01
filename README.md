@@ -1,4 +1,4 @@
-# Founder's Office Revenue Intelligence & GTM Automation
+﻿# Founder's Office Revenue Intelligence & GTM Automation
 
 A local, offline Django + pandas project. It covers:
 - **Part A – revenue intelligence:** CRM↔finance bridge, KPIs, FY27 forecast and board deck.
@@ -32,7 +32,7 @@ python tools\inspect_schema.py inspect data\synthetic                 # structur
 python tools\inspect_schema.py validate config\schema_mapping.yaml --data data\synthetic
 python manage.py run_pipeline --data data\synthetic --mode synthetic  # map -> validate -> SQLite
 python manage.py build_outputs                                        # deck, Excel, docs, rankings, assets
-python -m pytest                                                      # 43 tests
+python -m pytest                                                      # 65 tests
 python manage.py runserver                                            # open http://127.0.0.1:8000
 ```
 No `migrate` step is needed because the app has no Django models. Analytics tables are written by the pipeline.
@@ -65,6 +65,36 @@ python manage.py run_pipeline --data "$R\input" --mapping "$R\mapping.local.yaml
 python manage.py build_outputs --rules "$R\business_rules.local.yaml"
 python manage.py runserver
 ```
+### Alternative input schemas + one-file submission PDF (real data)
+Use this when finance is aggregated by month × pod × motion with no deal IDs, there is no accounts or reps file, quotas are monthly targets, or invoices carry only a payment status. Start from the template:
+```powershell
+cd D:\MITIGATA_DEV
+conda activate mitigata
+$R = "D:\REVINTEL_REAL"
+Copy-Item config\schema_mapping_alt.example.yaml "$R\mapping.local.yaml"   # replace every <...> with your exact headers
+Copy-Item config\business_rules.yaml "$R\business_rules.local.yaml"       # set cutoff, fiscal_year, target, basis/GST flags,
+                                                                           # pods, stages, opp_types, currency.fx_to_inr, invoices.status_as_of
+python tools\inspect_schema.py inspect "$R\input"                          # headers only, no values
+python tools\inspect_schema.py validate "$R\mapping.local.yaml" --data "$R\input"   # must print "Mapping OK"
+$env:REVINTEL_DB = "$R\revintel.sqlite3"
+$env:REVINTEL_OUTPUT_DIR = "$R\out"
+python manage.py run_pipeline --data "$R\input" --mapping "$R\mapping.local.yaml" --rules "$R\business_rules.local.yaml" --mode real
+python manage.py build_submission --rules "$R\business_rules.local.yaml" --github "<GITHUB_REPO_URL>" --drive "<GOOGLE_DRIVE_URL>"
+```
+`build_submission` writes every deliverable to `$R\out`: the deck (PDF and PPTX), the GTM strategy, the capacity Excel, the automation write-up and the assets. It also writes a single `submission_real.pdf` containing a cover page with your links, the board deck, the GTM strategy, a capacity model summary and the automation section. It refuses to run if the database was built in synthetic mode.
+
+| Input you have | Canonical result | Rule (nothing fabricated) |
+|---|---|---|
+| `finance_aggregate` (month, pod, motion, amount) | aggregate reconciliation | CRM won vs finance per cell; bridge balances to 0 paise; a partial cutoff month is excluded on **both** sides; no deal-level matches claimed; no "pending booking" component |
+| `derive.accounts_from_deals` | `accounts` | one row per deal account; pod = pod on latest deal; name = account_id; industry/segment/size/region empty |
+| `rep_targets` (+ optional reps file with `derived: [annual_quota]`) | `reps` + capacity | annual quota = FY sum of targets; capacity uses each month's target as-is (no extra ramp); months without a target = 0 |
+| `hiring_plan`, `ramp` files | `capacity.planned_hires`, `capacity.ramp_curve` | replace the rules-file placeholders |
+| `derive.installed_base_from_won` (+ `deal_line_items`) | `installed_base` | won deals / won line items; start = close date (leakage-free scoring) |
+| `activities.opp_id` + `derived: [account_id]` | `activities.account_id` | joined via deal; unresolved rows quarantined |
+| `invoices.payment_status` (paid/unpaid/partial) | `paid_amount`, `paid_date` | paid = full amount, unpaid = 0, partial = **unknown** (flagged); paid date = `invoices.status_as_of` (excluded by cutoff if after it); without it, paid-but-undated invoices count as unpaid |
+| other currencies | INR paise | `currency.fx_to_inr` (unknown currency rows quarantined) |
+| headers that differ | | `columns: {field: [alias1, alias2]}`; `unavailable: [field]` for optional fields you lack |
+
 Nothing under `$R` is inside the Git working tree. Clear the env vars (`Remove-Item Env:REVINTEL_DB, Env:REVINTEL_OUTPUT_DIR`) to return to the synthetic demo. The booking basis, GST flags, pods, stages, SKUs, quotas, hires and automation rates in the rules copy must be set from real business decisions; they are not inferred.
 
 ## Real data inside the repo's gitignored folder (alternative)

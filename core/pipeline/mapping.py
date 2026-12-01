@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from .schema import OPTIONAL_ENTITIES, REQUIRED_ENTITIES, SCHEMA, required_fields
+from .schema import ALTERNATIVES, DERIVABLE_FIELDS, OPTIONAL_ENTITIES, REQUIRED_ENTITIES, SCHEMA, required_fields
 
 
 class MappingError(Exception):
@@ -44,13 +44,43 @@ def read_source(data_dir, spec, nrows=None):
         raise MappingError([f"{spec['file']}: could not be read ({type(exc).__name__})"]) from None
 
 
+def _alternative_ok(mapping, entity):
+    """True when a required entity is legitimately replaced by an alternative input or derivation."""
+    alt = ALTERNATIVES.get(entity)
+    if not alt:
+        return False
+    if alt.startswith("derive."):
+        return bool((mapping.get("derive") or {}).get(alt.split(".", 1)[1]))
+    return alt in mapping["entities"]
+
+
+def resolve_columns(spec, header):
+    """Canonical field -> source column. A field may list several aliases; the first present wins.
+    Fields listed under 'unavailable' resolve to None (left empty - never fabricated)."""
+    out = {}
+    for f, src in (spec.get("columns") or {}).items():
+        cands = src if isinstance(src, list) else [src]
+        cands = [c for c in cands if c]
+        out[f] = next((c for c in cands if c in header), cands[0] if cands else None)
+    for f in spec.get("unavailable") or []:
+        out[f] = None
+    return out
+
+
 def validate_mapping(mapping, data_dir):
     """Return list of problems; empty list == valid. Checks files, sheets, columns, required fields."""
     problems = []
     ents = mapping["entities"]
+    derive = mapping.get("derive") or {}
     for e in REQUIRED_ENTITIES:
-        if e not in ents:
+        if e not in ents and not _alternative_ok(mapping, e):
             problems.append(f"required entity '{e}' not mapped")
+    if derive.get("accounts_from_deals") and "accounts" in ents:
+        problems.append("derive.accounts_from_deals is set but 'accounts' is also mapped (choose one)")
+    if derive.get("reps_from_targets") and "rep_targets" not in ents:
+        problems.append("derive.reps_from_targets requires the 'rep_targets' entity")
+    if derive.get("installed_base_from_won") and "installed_base" in ents:
+        problems.append("derive.installed_base_from_won is set but 'installed_base' is also mapped (choose one)")
     for e, spec in ents.items():
         if e not in SCHEMA:
             problems.append(f"unknown entity '{e}' (allowed: {sorted(SCHEMA)})")
@@ -60,10 +90,22 @@ def validate_mapping(mapping, data_dir):
             continue
         cols = spec.get("columns") or {}
         consts = spec.get("constants") or {}
-        for f in cols:
+        unavailable = spec.get("unavailable") or []
+        derived = spec.get("derived") or []
+        for f in list(cols) + list(unavailable) + list(derived):
             if f not in SCHEMA[e]:
                 problems.append(f"{e}: unknown canonical field '{f}'")
-        missing = [f for f in required_fields(e) if not cols.get(f) and f not in consts]
+        for f in unavailable:
+            if f in required_fields(e):
+                problems.append(f"{e}: required field '{f}' cannot be marked unavailable")
+        for f in derived:
+            if (e, f) not in DERIVABLE_FIELDS:
+                problems.append(f"{e}: field '{f}' is not derivable (derivable: {sorted(DERIVABLE_FIELDS)})")
+        if e == "activities" and "account_id" in derived and not cols.get("opp_id"):
+            problems.append("activities: deriving account_id requires activities.opp_id to be mapped")
+        if e == "reps" and "annual_quota" in derived and "rep_targets" not in ents:
+            problems.append("reps: deriving annual_quota requires the 'rep_targets' entity")
+        missing = [f for f in required_fields(e) if not cols.get(f) and f not in consts and f not in derived]
         if missing:
             problems.append(f"{e}: unmapped required fields {missing}")
         try:
@@ -71,7 +113,8 @@ def validate_mapping(mapping, data_dir):
         except MappingError as me:
             problems.extend(f"{e}: {p}" for p in me.problems)
             continue
-        absent = [src for f, src in cols.items() if src and src not in header]
+        resolved = resolve_columns(spec, header)
+        absent = [src for f, src in resolved.items() if src and src not in header]
         if absent:
             problems.append(f"{e}: source columns not found in file: {absent}")
     return problems
@@ -79,7 +122,8 @@ def validate_mapping(mapping, data_dir):
 
 def apply_mapping(df, spec, entity):
     """Rename source columns to canonical names, add constants, apply value maps."""
-    cols = {src: f for f, src in (spec.get("columns") or {}).items() if src}
+    resolved = resolve_columns(spec, df.columns)
+    cols = {src: f for f, src in resolved.items() if src}
     out = df[list(cols)].rename(columns=cols).copy()
     for f, v in (spec.get("constants") or {}).items():
         out[f] = str(v)
@@ -100,6 +144,6 @@ def load_entities(mapping, data_dir):
     frames = {}
     for e, spec in mapping["entities"].items():
         frames[e] = apply_mapping(read_source(data_dir, spec), spec, e)
-    for e in OPTIONAL_ENTITIES:
+    for e in list(OPTIONAL_ENTITIES) + list(REQUIRED_ENTITIES):
         frames.setdefault(e, None)
     return frames

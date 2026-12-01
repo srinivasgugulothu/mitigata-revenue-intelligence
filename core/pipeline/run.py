@@ -29,7 +29,8 @@ def run_pipeline(data_dir, mapping_path, rules_path, db_path, mode):
     mapping = load_mapping(mapping_path)
     frames = load_entities(mapping, data_dir)
     raw_counts = {e: (0 if df is None else len(df)) for e, df in frames.items()}
-    clean, issues = validate_all(frames, rules)
+    notes = []
+    clean, issues = validate_all(frames, rules, mapping, notes)
 
     files = sorted({spec["file"] for spec in mapping["entities"].values()})
     manifest = {
@@ -40,6 +41,10 @@ def run_pipeline(data_dir, mapping_path, rules_path, db_path, mode):
         "clean_rows": {e: (0 if df is None else len(df)) for e, df in clean.items()},
         "issues_by_rule": issues.groupby(["entity", "rule"]).size().rename("n").reset_index().to_dict("records"),
         "missing_optional": [e for e, df in clean.items() if df is None],
+        "derivations": notes,
+        "unavailable_fields": {e: list(s.get("unavailable") or []) for e, s in mapping["entities"].items()
+                               if s.get("unavailable")},
+        "finance_level": "deal" if clean.get("finance_bookings") is not None else "aggregate",
     }
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as con:
@@ -59,7 +64,7 @@ def run_pipeline(data_dir, mapping_path, rules_path, db_path, mode):
 
 
 DATE_COLS = {"created_date", "close_date", "entered_date", "booking_date", "invoice_date", "due_date",
-             "paid_date", "start_date", "end_date", "activity_date"}
+             "paid_date", "start_date", "end_date", "activity_date", "month"}
 
 
 def load_clean(db_path):

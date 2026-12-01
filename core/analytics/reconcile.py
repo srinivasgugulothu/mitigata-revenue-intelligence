@@ -19,7 +19,89 @@ def _month(s):
     return s.dt.to_period("M").astype(str)
 
 
+def reconcile_aggregate(data, rules, start=None, end=None):
+    """CRM closed-won vs finance aggregated by (month, pod, motion). Exact, cell-level, balancing bridge.
+
+    Cutoff control: a finance month is in period only if its MONTH END is within [start, end]; the CRM side
+    uses the identical window, so a partial cutoff month is excluded from both sides (and reported).
+    No deal-level matching is possible or attempted: differences are reported per cell, never allocated.
+    """
+    fy0, cut, _ = period(rules)
+    start, end = start or fy0, end or cut
+    kinds = stage_kinds(rules)
+    opp, fin = add_norm(data, rules)
+    first_m = start.to_period("M").to_timestamp()
+    if start != first_m:  # partial first month cannot be split either
+        first_m = first_m + pd.offsets.MonthBegin(1)
+    last_full = (end + pd.Timedelta(days=1)).to_period("M").to_timestamp() - pd.Timedelta(days=1)
+    w0, w1 = first_m, last_full
+    opp["won"] = opp["stage"].map(kinds).eq("won")
+    crm_p = opp[opp["won"] & opp["close_date"].between(w0, w1)].copy()
+    fin["in_p"] = fin["booking_date"].between(w0, w1)
+    fin_p = fin[fin["in_p"]].copy()
+    key = ["month", "pod", "motion"]
+    crm_p["month"] = crm_p["close_date"].dt.to_period("M").dt.to_timestamp()
+    crm_p["motion"] = crm_p["opp_type"]
+    cc = crm_p.groupby(key)["norm_paise"].agg(["sum", "count"]).rename(columns={"sum": "crm", "count": "crm_n"})
+    fc = fin_p.groupby(key)["norm_paise"].sum().rename("fin")
+    cells = cc.join(fc, how="outer")
+    cells["crm"] = cells["crm"].fillna(0).astype("int64")
+    cells["crm_n"] = cells["crm_n"].fillna(0).astype("int64")
+    cells["fin"] = cells["fin"].fillna(0).astype("int64")
+    has_c, has_f = cells["crm_n"] > 0, cells.index.isin(fc.index)
+    both, c_only, f_only = cells[has_c & has_f], cells[has_c & ~has_f], cells[~has_c & has_f]
+
+    S = lambda s: int(s.astype("int64").sum()) if len(s) else 0
+    crm_reported = S(crm_p["amount_paise"])
+    fin_reported = S(fin_p["amount_paise"])
+    lines = [
+        ("CRM closed-won in period (reported)", crm_reported, len(crm_p), "start"),
+        ("CRM basis adjustment (GST normalisation)", S(crm_p["norm_paise"]) - crm_reported, len(crm_p), "adj"),
+        ("Less: CRM won in cells with no finance amount", -S(c_only["crm"]), int(len(c_only)), "adj"),
+        ("Net variance in cells present in both (finance - CRM)", S(both["fin"]) - S(both["crm"]),
+         int((both["fin"] != both["crm"]).sum()), "adj"),
+        ("Add: finance amount in cells with no CRM won", S(f_only["fin"]), int(len(f_only)), "adj"),
+        ("Add: GST included in finance reported amounts", fin_reported - S(fin_p["norm_paise"]), len(fin_p), "adj"),
+    ]
+    computed_end = sum(v for _, v, _, _ in lines)
+    lines.append(("Finance bookings in period (reported)", fin_reported, len(fin_p), "end"))
+    if computed_end != fin_reported:
+        raise BridgeImbalance(f"aggregate bridge off by {computed_end - fin_reported} paise")
+
+    def ex(df, bucket, val):
+        # opp_id / match_opp / account_id do not exist at aggregate level: explicit empties, never invented
+        return [{"bucket": bucket, "month": str(m.date())[:7], "pod": p, "motion": t,
+                 "booking_id": f"{str(m.date())[:7]}|{p}|{t}", "opp_id": "", "match_opp": "", "account_id": "",
+                 "value_paise": int(v)} for (m, p, t), v in val.items()]
+
+    exceptions = (ex(c_only, "agg_crm_only", c_only["crm"]) + ex(f_only, "agg_finance_only", f_only["fin"])
+                  + ex(both, "agg_variance", (both["fin"] - both["crm"])[both["fin"] != both["crm"]]))
+    excluded = [] if end == last_full else [str(end.to_period("M"))]
+    return {
+        "level": "aggregate",
+        "period": [str(w0.date()), str(w1.date())],
+        "excluded_partial_months": excluded,
+        "bridge": [{"label": l, "paise": v, "count": c, "kind": k} for l, v, c, k in lines],
+        "balanced": True, "residual_paise": 0,
+        "match_stats": {
+            "crm_won_in_period": len(crm_p), "matched_in_period": int(len(both)),
+            "matched_equal_value": int((both["fin"] == both["crm"]).sum()),
+            "by_method": {"aggregate_cell": int(len(both))},
+            "match_rate_count": round(len(both) / int(has_c.sum()), 4) if has_c.sum() else None,
+            "matched_value_paise": S(both["crm"]), "unit": "cells (month x pod x motion)",
+        },
+        "exceptions": exceptions,
+        "manual_review_candidates": [],
+        "finance_norm_excl_dups": fin,
+        "finance_pod_map": dict(zip(fin["booking_id"], fin["pod"])),
+        "finance_match_map": {},          # aggregate finance carries no deal links
+        "finance_linked_opp_ids": [],
+    }
+
+
 def reconcile(data, rules, start=None, end=None):
+    if data.get("finance_bookings") is None and data.get("finance_aggregate") is not None:
+        return reconcile_aggregate(data, rules, start, end)
     fy0, cut, _ = period(rules)
     start, end = start or fy0, end or cut
     kinds = stage_kinds(rules)

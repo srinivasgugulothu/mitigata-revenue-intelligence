@@ -148,7 +148,7 @@ def run_forecast(data, rules, recon, kpis, automation_rows=None):
     opp, _ = add_norm(data, rules)
     won_p = opp[(opp["stage"].map(kinds) == "won") & opp["close_date"].between(fy0, cut)]
     won_by_pod = won_p.groupby("pod")["norm_paise"].sum().astype("int64").to_dict()
-    att = attainment(won_by_pod, data["reps"], rules)
+    att = attainment(won_by_pod, data["reps"], rules, targets=data.get("rep_targets"))
     ytd = kpis["company"]["bookings_paise"]
     target = int(round(rules["target"]["amount_cr"] * 1e9))
 
@@ -170,7 +170,7 @@ def run_forecast(data, rules, recon, kpis, automation_rows=None):
         if sc.get("include_automation") and automation_rows:
             rows += [dict(r, component="d_automation") for r in automation_rows]
         df = pd.DataFrame(rows, columns=["month", "pod", "opp_type", "component", "paise"])
-        cap = capacity_table(data["reps"], rules, months, att, sc)
+        cap = capacity_table(data["reps"], rules, months, att, sc, targets=data.get("rep_targets"))
         cap_col = sc.get("capacity", "commit")
         cap_pod = cap.groupby("pod")[cap_col].sum() if len(cap) else pd.Series(dtype="int64")
         proj_pod = df.groupby("pod")["paise"].sum()
@@ -221,7 +221,9 @@ def run_forecast(data, rules, recon, kpis, automation_rows=None):
 
 def booked_opp_ids(data, recon, as_of):
     """CRM deals referenced by a finance booking dated on/before as_of (respects each historical cutoff)."""
-    fin = data["finance_bookings"]
+    from .common import finance_frame
+
+    fin = finance_frame(data)
     fin = fin[fin["booking_date"] <= as_of]
     link = recon.get("finance_match_map", {})
     ids = set(fin["crm_opp_id"].dropna()) | {link[b] for b in fin["booking_id"] if b in link}

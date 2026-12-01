@@ -19,7 +19,8 @@ def build_findings(R, rules):
     own = rules["owners"]
     out = []
     # 1 reconciliation exceptions
-    ex_buckets = {"crm_only", "crm_ambiguous", "fin_ambiguous", "finance_only", "fin_non_won_crm", "duplicate"}
+    ex_buckets = {"crm_only", "crm_ambiguous", "fin_ambiguous", "finance_only", "fin_non_won_crm", "duplicate",
+                  "agg_crm_only", "agg_finance_only"}
     ex = [e for e in rc["exceptions"] if e["bucket"] in ex_buckets]
     exv = sum(abs(e["value_paise"]) for e in ex)
     crm_won = rc["bridge"][0]["paise"]
@@ -122,7 +123,7 @@ def build_asks(R, rules):
                      "detail": f"Approve planned hires ({sum(h['count'] for h in hires)} heads, ₹{q:g} Cr annual quota) "
                                "on schedule and fund the expansion pilot; hires starting in Q4 add limited FY27 "
                                "capacity because of ramp.", "owner": rules["owners"]["capacity"]})
-    unmatched = sum(abs(e["value_paise"]) for e in rc["exceptions"] if e["bucket"] in {"crm_only", "finance_only",
+    unmatched = sum(abs(e["value_paise"]) for e in rc["exceptions"] if e["bucket"] in {"crm_only", "finance_only", "agg_crm_only", "agg_finance_only",
                                                                                          "crm_ambiguous", "fin_ambiguous"})
     asks.append({"ask": f"Mandate CRM-finance tie-out (₹{cr(unmatched)} Cr unmatched/ambiguous)",
                  "detail": "Finance booking must carry CRM opportunity ID; monthly signed bridge.",

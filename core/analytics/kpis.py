@@ -77,8 +77,8 @@ def compute_kpis(data, rules, recon, stage_p):
     by_type = won.groupby("opp_type")["v"].agg(["sum", "count"]).reset_index().to_dict("records")
     wr_type = {t: rate(int((g["kind"] == "won").sum()), len(g), len(g), min_n) for t, g in closed.groupby("opp_type")}
     nl = closed[closed["opp_type"] == "new_logo"]  # sources compared within new logo only (like for like)
-    by_source = nl.groupby("source").apply(
-        lambda g: rate(int((g["kind"] == "won").sum()), len(g), len(g), min_n), include_groups=False).to_dict()
+    by_source = {s: rate(int((g["kind"] == "won").sum()), len(g), len(g), min_n)
+                 for s, g in nl.groupby("source")}  # empty when source is unavailable
     return {
         "company": block(), "pods": {p: block(p) for p in pods},
         "bookings_by_month_pod": [{"month": m, "pod": p, "paise": int(v)} for (m, p), v in by_month.items()],

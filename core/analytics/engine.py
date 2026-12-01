@@ -13,6 +13,9 @@ from .scoring import backtest, crq_evidence, rank_all
 
 
 def compute_all(data, rules):
+    from .common import apply_data_overrides
+
+    rules = apply_data_overrides(rules, data)
     cut = pd.Timestamp(rules["cutoff"])
     recon = reconcile(data, rules)
     sp = stage_model(data, rules, cut)

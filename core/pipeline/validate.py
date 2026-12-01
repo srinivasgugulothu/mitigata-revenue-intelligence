@@ -25,8 +25,8 @@ def _issue(issues, entity, row, field, rule, action="quarantined"):
     issues.append({"entity": entity, "source_row": int(row), "field": field, "rule": rule, "action": action})
 
 
-def validate_entity(entity, df, rules, issues):
-    """Return clean DataFrame for one entity; append issues."""
+def validate_entity(entity, df, rules, issues, derived=()):
+    """Return clean DataFrame for one entity; append issues. Fields in `derived` are filled later."""
     if df is None:
         return None
     df = df.copy()
@@ -41,7 +41,7 @@ def validate_entity(entity, df, rules, issues):
             df[f] = col.astype("string").str.strip()
             df.loc[df[f] == "", f] = pd.NA
         missing = df[f].isna()
-        if req:
+        if req and f not in derived:
             for r in df.loc[missing & ~bad, "_row"]:
                 _issue(issues, entity, r, f, "required_missing")
             bad |= missing
@@ -55,7 +55,7 @@ def validate_entity(entity, df, rules, issues):
             bad |= badparse
             df[f] = parsed.dt.normalize()
         elif typ == "num":
-            if f in ("amount", "paid_amount", "annual_quota", "arr"):
+            if f in ("amount", "paid_amount", "annual_quota", "arr", "target"):
                 cur = df["currency"] if "currency" in df else pd.Series("INR", index=df.index)
                 cur = cur.fillna(rules["currency"]["reporting"])
                 unknown = ~cur.isin(list(fx))
@@ -97,6 +97,13 @@ def validate_entity(entity, df, rules, issues):
         for r in df.loc[unk & ~bad, "_row"]:
             _issue(issues, entity, r, "stage", "unknown_stage")
         bad |= unk
+    if entity in ("finance_aggregate", "rep_targets"):  # month cells are calendar months
+        df["month"] = df["month"].dt.to_period("M").dt.to_timestamp()
+    if entity == "finance_aggregate":
+        unk = df["motion"].notna() & ~df["motion"].isin(rules["opp_types"])
+        for r in df.loc[unk & ~bad, "_row"]:
+            _issue(issues, entity, r, "motion", "unknown_motion")
+        bad |= unk
     if entity == "invoices":
         order = df["due_date"] < df["invoice_date"]
         for r in df.loc[order & ~bad, "_row"]:
@@ -131,9 +138,34 @@ def validate_entity(entity, df, rules, issues):
     return df[~bad].reset_index(drop=True)
 
 
-def validate_all(frames, rules):
+def validate_all(frames, rules, mapping=None, notes=None):
+    from . import derive as D
+
     issues = []
-    clean = {e: validate_entity(e, df, rules, issues) for e, df in frames.items()}
+    notes = [] if notes is None else notes
+    mapping = mapping or {"entities": {e: {} for e, df in frames.items() if df is not None}}
+    ents, dflags = mapping["entities"], mapping.get("derive") or {}
+    frames = D.derive_pre(dict(frames), mapping, rules, issues, notes)
+    derived = {e: set((ents.get(e) or {}).get("derived") or []) for e in frames}
+    derived.get("activities", set()).discard("account_id")  # filled pre-validation; unresolved rows quarantined
+    clean = {e: validate_entity(e, df, rules, issues, derived.get(e, ())) for e, df in frames.items()}
+
+    # post-validation derivations (typed, exact paise)
+    if dflags.get("accounts_from_deals"):
+        clean["accounts"] = D.accounts_from_deals(clean["opportunities"])
+        notes.append("accounts derived from deals (pod = latest deal's pod; account_name = account_id; "
+                     "industry/segment/employee_band/region unavailable)")
+    if clean.get("rep_targets") is not None and (dflags.get("reps_from_targets") or "annual_quota" in derived.get("reps", ())):
+        clean["reps"] = D.reps_from_targets(clean["rep_targets"], clean.get("reps"), rules, issues)
+        notes.append("reps.annual_quota = sum of monthly targets in fiscal year; capacity uses monthly targets as-is")
+    if dflags.get("installed_base_from_won"):
+        raw = D.installed_base_from_won(clean["opportunities"], clean.get("deal_line_items"), rules)
+        clean["installed_base"] = validate_entity("installed_base", raw, rules, issues)
+        notes.append("installed_base derived from won deals" +
+                     (" via deal line items" if clean.get("deal_line_items") is not None else " (deal-level SKU)"))
+    if clean.get("finance_bookings") is None and clean.get("finance_aggregate") is not None:
+        notes.append("finance reconciled at aggregate level (month x pod x motion)")
+
     # referential checks (flag only; orphan opportunities quarantined since pod/account are needed)
     acc = set(clean["accounts"]["account_id"]) if clean.get("accounts") is not None else set()
     opp = clean["opportunities"]
@@ -142,8 +174,10 @@ def validate_all(frames, rules):
         _issue(issues, "opportunities", r, "account_id", "unknown_account")
     clean["opportunities"] = opp[~orphan].reset_index(drop=True)
     pods = set(rules["pods"])
-    for e in ("accounts", "opportunities", "reps"):
-        d = clean[e]
+    for e in ("accounts", "opportunities", "reps", "finance_aggregate"):
+        d = clean.get(e)
+        if d is None:
+            continue
         for r in d.loc[~d["pod"].isin(pods), "_row"]:
             _issue(issues, e, r, "pod", "pod_not_in_config", action="flagged")
     issues_df = pd.DataFrame(issues, columns=["entity", "source_row", "field", "rule", "action"])

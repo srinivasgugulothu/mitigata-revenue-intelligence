@@ -19,6 +19,10 @@ currency:
 
 units: {crore: 10000000}
 
+invoices:
+  status_as_of: null              # date the payment-status export was taken (used as paid_date when only status is given);
+                                  # null => "paid" invoices without a paid date are counted UNPAID at cutoff (conservative)
+
 pods: [Pod-North, Pod-South, Pod-West, Pod-Central]       # placeholder
 skus: [CRQ, VAPT, MDR, CloudSec, GRC, Awareness]          # placeholder; CRQ is a candidate SKU
 candidate_sku: CRQ

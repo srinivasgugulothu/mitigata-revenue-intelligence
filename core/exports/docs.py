@@ -2,6 +2,7 @@
 
 Numbers are injected from computed results; playbook text is proposed policy for leadership review.
 """
+import contextlib
 import textwrap
 
 import matplotlib
@@ -159,6 +160,16 @@ Monthly: CRM-finance bridge signed by {own['reconciliation']}; pod attainment vs
     return md
 
 
+@contextlib.contextmanager
+def pdf_target(path_or_pdf):
+    """Open a new PDF at a path, or append to an already-open PdfPages (combined submission)."""
+    if isinstance(path_or_pdf, PdfPages):
+        yield path_or_pdf
+    else:
+        with PdfPages(path_or_pdf) as pdf:
+            yield pdf
+
+
 def _md_to_pdf(md, path, title):
     lines = []
     for raw in md.splitlines():
@@ -170,7 +181,7 @@ def _md_to_pdf(md, path, title):
         for w in (textwrap.wrap(s, 120) or [""]):
             lines.append((style, w))
     per = 46
-    with PdfPages(path) as pdf:
+    with pdf_target(path) as pdf:
         for i in range(0, len(lines), per):
             fig = plt.figure(figsize=(8.27, 11.69))
             y = 0.96
@@ -250,3 +261,4 @@ Track weekly: {'; '.join(a['weekly_metrics'])}.
 Compare every week with the historical baseline of {a['historical']['avg_expansion_opps_created_per_month']} expansion opps/month.
 """
     path.write_text(md, encoding="utf-8")
+    return md

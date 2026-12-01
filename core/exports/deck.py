@@ -213,7 +213,9 @@ def write_pptx(spec, R, path):
 # ---------------- PDF ----------------
 def write_pdf(spec, R, path, png_dir=None):
     """png_dir: optionally also save each slide as PNG (previews)."""
-    with PdfPages(path) as pdf:
+    from core.exports.docs import pdf_target
+
+    with pdf_target(path) as pdf:
         for i, s in enumerate(spec, 1):
             fig = plt.figure(figsize=(13.333, 7.5))
             fig.text(0.04, 0.93, s["title"], fontsize=20, weight="bold", color="#1f2937")
