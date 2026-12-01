@@ -1,0 +1,29 @@
+# Confidential / real data — never commit
+data/real/
+*.local.yaml
+*.local.yml
+mapping.local.*
+# Databases and generated outputs
+*.sqlite3
+*.db
+outputs/
+# Secrets / environment
+.env
+.env.*
+*.pem
+*.key
+# Python / tooling
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.log
+.idea/
+.vscode/
+# Office lock files
+~$*
+
+# Generated synthetic data (reproducible via: python manage.py generate_synthetic)
+data/synthetic/*.csv
+data/synthetic/*.xlsx

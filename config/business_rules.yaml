@@ -1,0 +1,94 @@
+# Business rules. Every value here is a CONFIGURABLE ASSUMPTION.
+# Values marked "placeholder" are synthetic defaults and must be replaced for real runs.
+
+fiscal_year: {label: FY27, start: 2026-04-01, end: 2027-03-31}
+cutoff: 2026-10-31
+target: {amount_cr: 398}          # INR crore, on the booking basis below
+
+basis:
+  bookings_source: finance        # finance | crm  - which system defines "bookings"
+  value_type: "not configured"    # TCV / ACV / first-year value - label only, not assumed
+  exclude_gst: true               # report bookings excluding GST
+  gst_rate: 0.18
+  crm_amount_includes_gst: false
+  finance_amount_includes_gst: true   # placeholder (synthetic finance export includes GST)
+
+currency:
+  reporting: INR
+  fx_to_inr: {INR: 1.0}           # add e.g. USD: <rate> if source data has other currencies; unknown currency => row rejected
+
+units: {crore: 10000000}
+
+pods: [Pod-North, Pod-South, Pod-West, Pod-Central]       # placeholder
+skus: [CRQ, VAPT, MDR, CloudSec, GRC, Awareness]          # placeholder; CRQ is a candidate SKU
+candidate_sku: CRQ
+
+stages:   # name, kind (open|won|lost), configured fallback win probability (used ONLY if stage history is absent)
+  - {name: Prospecting,  kind: open, fallback_p: 0.05}
+  - {name: Qualified,    kind: open, fallback_p: 0.15}
+  - {name: Proposal,     kind: open, fallback_p: 0.35}
+  - {name: Negotiation,  kind: open, fallback_p: 0.60}
+  - {name: Commit,       kind: open, fallback_p: 0.80}
+  - {name: Closed Won,   kind: won}
+  - {name: Closed Lost,  kind: lost}
+
+opp_types: [new_logo, expansion, renewal]
+
+reconciliation:
+  composite_key: [account_id, amount_paise, month]   # exact-only fallback when finance row lacks crm_opp_id
+  allow_split_bookings: false     # if false, several finance rows -> one CRM deal are isolated as ambiguous
+
+kpi:
+  min_sample: 20                  # below this, rates are flagged "insufficient data"
+  ageing_buckets: [0, 30, 60, 90, 180]
+
+forecast:
+  history_months_for_new_pipe: 12  # reference cutoffs used to learn created-after-cutoff yield
+  min_cycle_sample: 15
+  scenarios:                       # explicit assumption sets - NOT statistical percentiles
+    low:  {conversion_mult: 0.85, new_pipe_mult: 0.80, slip_days: 30, hiring_delay_months: 2, capacity: commit,  include_automation: false}
+    base: {conversion_mult: 1.00, new_pipe_mult: 1.00, slip_days: 0,  hiring_delay_months: 0, capacity: commit,  include_automation: false}
+    high: {conversion_mult: 1.10, new_pipe_mult: 1.15, slip_days: 0,  hiring_delay_months: 0, capacity: stretch, include_automation: true}
+
+capacity:
+  ramp_curve: [0.25, 0.50, 0.75, 1.00]    # productivity in months 1..n after start, then 100%
+  commit_attainment_fallback: 0.70        # used only if historical attainment cannot be computed
+  stretch_uplift: 0.15
+  quota_roles: [AE, AM]
+  planned_hires:                           # placeholder hiring plan
+    - {pod: Pod-North, role: AE, start: 2026-12-01, count: 1, annual_quota_cr: 6.0}
+    - {pod: Pod-West,  role: AM, start: 2027-01-01, count: 1, annual_quota_cr: 5.0}
+  loaded_cost_per_head_cr: 0.45            # placeholder annual loaded cost
+
+scoring:
+  as_of_backtest: 2026-04-01               # T0 for leakage-free validation
+  min_eligible: 50
+  expansion_weights: {sku_affinity: 0.30, health: 0.20, engagement: 0.20, relationship: 0.15, tenure: 0.05, open_pipe_penalty: -0.10}
+  new_logo_weights: {icp_fit: 0.45, segment_fit: 0.15, channel_engagement: 0.30, recency: 0.10}
+  engagement_window_days: 90
+  personas:
+    CRQ: [CISO, CFO, Chief Risk Officer]
+    VAPT: [CISO, Head of IT Security]
+    MDR: [CISO, Head of SOC, CIO]
+    CloudSec: [Cloud Architect, CISO]
+    GRC: [Head of Compliance, Chief Risk Officer]
+    Awareness: [CHRO, CISO]
+
+automation:   # planning assumptions for the expansion motion - replace with pilot data
+  accounts_per_week: 25
+  connect_rate: 0.30
+  meeting_rate_of_connects: 0.25
+  opp_rate_of_meetings: 0.40
+  months_active_in_fy: 4
+  stop_scale:
+    min_weeks_before_decision: 4
+    stop_if_meeting_rate_below: 0.03       # meetings / accounts worked
+    scale_if_meeting_rate_above: 0.08
+    stop_if_opp_rate_below: 0.01
+    max_cost_per_opp_inr: 150000
+  cost:
+    analyst_hours_per_week: 6
+    analyst_cost_per_hour_inr: 1500
+    llm_cost_per_account_inr: 4.0          # only if optional LLM drafting is enabled (off by default)
+
+owners: {forecast: CRO, reconciliation: Finance Controller, capacity: Head of Sales Ops, expansion: Head of Account Management, outbound: Head of Inside Sales, linkedin: Head of Marketing}
