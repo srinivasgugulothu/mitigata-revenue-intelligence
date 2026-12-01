@@ -80,6 +80,8 @@ def load_clean(db_path):
                         df[c] = pd.to_datetime(df[c])
                     elif c.endswith("_paise"):
                         df[c] = df[c].astype("Int64")
+                    elif c == "_dup_copy":
+                        df[c] = df[c].astype(bool)
                 data[e] = df
             else:
                 data[e] = None

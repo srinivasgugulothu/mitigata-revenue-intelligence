@@ -226,7 +226,8 @@ def generate(out_dir, seed=42, n_accounts=700, scale=1.0):
         fb.append({"booking_id": f"SYN-B{b:05d}", "crm_opp_id": None, "account_id": a,
                    "booking_date": date(2026, 4, 1) + timedelta(days=int(rng.integers(0, 200))),
                    "amount": round(rng.lognormal(np.log(0.4), .4) * CR * 1.18, -3), "currency": "INR"})
-    nonwon = oppdf[oppdf.stage.isin(["Closed Lost", "Proposal"])].sample(3, random_state=seed)
+    nonwon = pd.concat([oppdf[oppdf.stage == "Closed Lost"].sample(2, random_state=seed),
+                        oppdf[oppdf.stage.isin(["Proposal", "Negotiation"])].sample(2, random_state=seed)])
     for r in nonwon.itertuples():  # finance booked against a non-won CRM deal
         b += 1
         fb.append({"booking_id": f"SYN-B{b:05d}", "crm_opp_id": r.opp_id, "account_id": r.account_id,
