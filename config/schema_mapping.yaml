@@ -1,0 +1,39 @@
+# Mapping for the SYNTHETIC dataset (data/synthetic). Canonical field: source column.
+# For real data: run tools/inspect_schema.py inspect <dir> --out data/real/mapping.local.yaml
+# and edit that file (gitignored). Never commit real mappings.
+entities:
+  opportunities:
+    file: crm_export.xlsx
+    sheet: Opportunities
+    columns: {opp_id: Opportunity ID, account_id: Account ID, pod: Sales Pod, owner_rep_id: Owner ID,
+              opp_type: Deal Type, sku: Product, stage: Stage, amount: Amount (INR), currency: Currency,
+              created_date: Created Date, close_date: Close Date, source: Lead Source}
+  stage_history:
+    file: crm_export.xlsx
+    sheet: Stage History
+    columns: {opp_id: Opportunity ID, stage: Stage, entered_date: Entered On}
+  accounts:
+    file: crm_export.xlsx
+    sheet: Accounts
+    columns: {account_id: Account ID, account_name: Account Name, pod: Owning Pod, industry: Industry,
+              segment: Segment, employee_band: Employees, region: Region}
+  activities:
+    file: crm_export.xlsx
+    sheet: Activities
+    columns: {account_id: Account ID, activity_date: Date, channel: Channel, outcome: Outcome}
+  installed_base:
+    file: crm_export.xlsx
+    sheet: Installed Base
+    columns: {account_id: Account ID, sku: Product, start_date: Start Date, arr: ARR (INR)}
+  finance_bookings:
+    file: finance_bookings.csv
+    columns: {booking_id: Booking Ref, crm_opp_id: CRM Opportunity, account_id: Customer ID,
+              booking_date: Booking Date, amount: Booked Amount incl GST, currency: Currency}
+  invoices:
+    file: invoices.csv
+    columns: {invoice_id: Invoice No, account_id: Customer ID, invoice_date: Invoice Date, due_date: Due Date,
+              amount: Invoice Amount, paid_amount: Amount Received, paid_date: Receipt Date}
+  reps:
+    file: reps.csv
+    columns: {rep_id: Employee ID, pod: Pod, role: Role, start_date: Joining Date, end_date: Exit Date,
+              annual_quota: Annual Quota (INR)}
